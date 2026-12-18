@@ -7,12 +7,20 @@ import { DELIVERY_LOCATIONS } from '@/constants/storefront';
 import { useStorefrontUiStore } from '@/lib/store';
 import type { CartItem, DeliveryLocation } from '@/types/storefront';
 
+export interface CustomerProfile {
+  name: string;
+  email: string;
+  rewardsPoints: number;
+  tier: string;
+}
+
 export interface MarketplaceState {
   cartItems: CartItem[];
   savedForLaterIds: string[];
   wishlistIds: string[];
   recentlyViewedIds: string[];
   deliveryLocation: DeliveryLocation;
+  customerProfile: CustomerProfile | null;
   addToCart: (productId: string, quantity?: number) => void;
   removeFromCart: (productId: string) => void;
   updateCartQuantity: (productId: string, quantity: number) => void;
@@ -23,6 +31,7 @@ export interface MarketplaceState {
   removeFromWishlist: (productId: string) => void;
   recordProductView: (productId: string) => void;
   setDeliveryLocation: (location: DeliveryLocation) => void;
+  setCustomerProfile: (profile: CustomerProfile | null) => void;
 }
 
 function syncBadges(cartItems: CartItem[], wishlistIds: string[]) {
@@ -44,6 +53,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       wishlistIds: ['prod-4', 'prod-7'],
       recentlyViewedIds: ['prod-1', 'prod-4', 'prod-5', 'prod-12'],
       deliveryLocation: DELIVERY_LOCATIONS[0]!,
+      customerProfile: null,
 
       addToCart: (productId, quantity = 1) => {
         const current = get().cartItems;
@@ -117,6 +127,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       },
 
       setDeliveryLocation: (deliveryLocation) => set({ deliveryLocation }),
+      setCustomerProfile: (customerProfile) => set({ customerProfile }),
     }),
     {
       name: 'nextcommerce-marketplace-v1',

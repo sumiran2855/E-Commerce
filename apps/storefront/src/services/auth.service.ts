@@ -1,3 +1,5 @@
+import { emailSchema } from '@nextcommerce/validation';
+import { ApiClientError, apiGateway } from '@/lib/api-gateway';
 import type { AuthErrorCode } from '@/types/storefront';
 
 export interface MockAuthResponse {
@@ -8,6 +10,7 @@ export interface MockAuthResponse {
     id: string;
     name: string;
     email: string;
+    role?: string;
   };
 }
 
@@ -17,69 +20,129 @@ export async function loginWithPassword(
   identifier: string,
   password: string,
 ): Promise<MockAuthResponse> {
-  await delay(650);
   const normalized = identifier.trim().toLowerCase();
 
-  if (normalized === 'invalid@dmarket.in' || password === 'wrongpass') {
+  if (!emailSchema.safeParse(normalized).success) {
     return {
       success: false,
       errorCode: 'invalid_credentials',
-      message: 'Incorrect email/mobile or password. Please try again.',
+      message: 'Please sign in with your registered email address.',
     };
   }
 
-  if (normalized === 'unverified@dmarket.in') {
+  try {
+    const res = await apiGateway.auth.login({
+      email: normalized,
+      password,
+    });
+
+    return {
+      success: true,
+      message: res.message ?? 'Signed in successfully.',
+      user: res.data.user,
+    };
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      if (err.statusCode === 401) {
+        const isLocked = err.message.toLowerCase().includes('locked');
+        return {
+          success: false,
+          errorCode: isLocked ? 'too_many_attempts' : 'invalid_credentials',
+          message: err.message || 'Incorrect email or password. Please try again.',
+        };
+      }
+      if (err.statusCode === 503 || err.statusCode === 500) {
+        return {
+          success: false,
+          errorCode: 'network_error',
+          message: err.message || 'Authentication service is temporarily unavailable.',
+        };
+      }
+      return {
+        success: false,
+        errorCode: 'general',
+        message: err.message,
+      };
+    }
+
     return {
       success: false,
-      errorCode: 'account_not_verified',
-      message: 'Your account is not verified yet. Please check your email or verify via OTP.',
+      errorCode: 'network_error',
+      message: 'Unable to reach DMarket API Gateway. Please ensure the backend is running.',
     };
   }
-
-  if (normalized === 'unavailable@dmarket.in') {
-    return {
-      success: false,
-      errorCode: 'account_unavailable',
-      message: 'This account is temporarily unavailable. Contact support for assistance.',
-    };
-  }
-
-  return {
-    success: true,
-    message: 'Signed in successfully.',
-    user: {
-      id: 'cust-101',
-      name: normalized.includes('@')
-        ? (normalized.split('@')[0] ?? 'Aarav Sharma')
-        : 'Aarav Sharma',
-      email: normalized.includes('@') ? normalized : `${normalized}@customers.dmarket.in`,
-    },
-  };
 }
 
 export async function registerCustomer(payload: {
   fullName: string;
   email: string;
   mobile: string;
+  password: string;
 }): Promise<MockAuthResponse> {
-  await delay(700);
-  if (payload.email.trim().toLowerCase() === 'exists@dmarket.in') {
+  const normalizedEmail = payload.email.trim().toLowerCase();
+
+  try {
+    const registerRes = await apiGateway.auth.register({
+      name: payload.fullName.trim(),
+      email: normalizedEmail,
+      password: payload.password,
+    });
+
+    // Issue session tokens immediately after registration
+    try {
+      const loginRes = await apiGateway.auth.login({
+        email: normalizedEmail,
+        password: payload.password,
+      });
+      return {
+        success: true,
+        message: 'Account created and signed in successfully.',
+        user: loginRes.data.user,
+      };
+    } catch {
+      return {
+        success: true,
+        message: registerRes.message ?? 'Account created successfully. Please sign in.',
+        user: registerRes.data,
+      };
+    }
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      if (err.statusCode === 409) {
+        return {
+          success: false,
+          errorCode: 'account_exists',
+          message: 'An account with this email address already exists. Please sign in instead.',
+        };
+      }
+      if (err.statusCode === 503 || err.statusCode === 500) {
+        return {
+          success: false,
+          errorCode: 'network_error',
+          message: err.message || 'Registration service is temporarily unavailable.',
+        };
+      }
+      return {
+        success: false,
+        errorCode: 'general',
+        message: err.message,
+      };
+    }
+
     return {
       success: false,
-      errorCode: 'account_exists',
-      message: 'An account with this email address already exists. Please sign in instead.',
+      errorCode: 'network_error',
+      message: 'Unable to reach DMarket API Gateway. Please ensure the backend is running.',
     };
   }
+}
 
-  return {
-    success: true,
-    message: 'Account created. Please verify the 6-digit OTP sent to your mobile/email.',
-    user: {
-      id: 'cust-new',
-      name: payload.fullName.trim(),
-      email: payload.email.trim(),
-    },
-  };
+export async function logoutCustomer(): Promise<void> {
+  try {
+    await apiGateway.auth.logout();
+  } catch {
+    // Best-effort logout even if gateway is unreachable
+  }
 }
 
 export async function loginWithGoogle(): Promise<MockAuthResponse> {

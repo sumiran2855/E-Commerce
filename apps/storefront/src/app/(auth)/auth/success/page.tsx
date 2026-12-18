@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { Button, Skeleton } from '@nextcommerce/ui';
 import { AuthShell } from '@/features/auth/auth-shell';
 
@@ -33,9 +33,7 @@ function AuthSuccessContent() {
         </p>
         <div className="space-y-2.5">
           <Button className="h-10 w-full" asChild>
-            <Link href="/">
-              Continue Shopping <ArrowRight className="h-4 w-4" />
-            </Link>
+            <Link href="/">Continue Shopping</Link>
           </Button>
           <Button variant="outline" className="h-10 w-full" asChild>
             <Link href="/account">Go to My Account</Link>

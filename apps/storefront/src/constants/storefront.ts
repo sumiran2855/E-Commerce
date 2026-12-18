@@ -67,7 +67,7 @@ export const HERO_SLIDES = [
   {
     id: 'slide-4',
     badge: 'Flagship Audio & Wearables',
-    title: 'Studio Sound & AMOLED Smartwatches',
+    title: 'Studio Sound & Smartwatches',
     subtitle:
       '45dB Hybrid ANC headphones, TWS earbuds, and fitness smartwatches engineered for work, travel, and workouts.',
     primaryCta: { label: 'Shop Electronics', href: '/category/electronics' },

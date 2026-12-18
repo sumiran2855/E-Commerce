@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Bookmark, Minus, Plus, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
+import { Bookmark, Minus, Plus, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
 import { Button, EmptyState, useToast } from '@nextcommerce/ui';
 import { formatINR } from '@nextcommerce/utilities';
 import { MOCK_PRODUCTS } from '@/data/mock-catalog';

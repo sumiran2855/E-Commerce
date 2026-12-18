@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { useAuth } from '@nextcommerce/auth-client';
 import { Button, useToast } from '@nextcommerce/ui';
 import { loginWithGoogle } from '@/services/auth.service';
+import { useMarketplaceStore } from '@/store/marketplace-store';
 
 export function GoogleAuthButton({ label = 'Continue with Google' }: { label?: string }) {
   const router = useRouter();
   const { login } = useAuth();
   const { notify } = useToast();
+  const setCustomerProfile = useMarketplaceStore((s) => s.setCustomerProfile);
   const [loading, setLoading] = useState(false);
 
   async function handleGoogleLogin() {
@@ -17,6 +19,14 @@ export function GoogleAuthButton({ label = 'Continue with Google' }: { label?: s
     try {
       const res = await loginWithGoogle();
       if (res.success) {
+        if (res.user) {
+          setCustomerProfile({
+            name: res.user.name,
+            email: res.user.email,
+            rewardsPoints: 520,
+            tier: 'DMarket Plus',
+          });
+        }
         await login();
         notify({ title: 'Welcome to DMarket', description: res.message });
         router.push('/auth/success?flow=google');
@@ -34,11 +44,11 @@ export function GoogleAuthButton({ label = 'Continue with Google' }: { label?: s
     <Button
       type="button"
       variant="outline"
-      className="h-10 w-full gap-2 font-medium"
+      className="h-11 w-full gap-2.5 rounded-xl border-slate-200 bg-white text-sm font-semibold text-slate-700 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50"
       onClick={handleGoogleLogin}
       disabled={loading}
     >
-      <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+      <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" aria-hidden="true">
         <path
           fill="#4285F4"
           d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"

@@ -5,17 +5,24 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Award,
+  CheckCircle2,
   ChevronDown,
   Flame,
   Heart,
+  HelpCircle,
+  LogIn,
   LogOut,
   MapPin,
   Menu,
   Package,
   Search,
+  Settings,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   User,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useAuth } from '@nextcommerce/auth-client';
@@ -27,6 +34,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  useToast,
 } from '@nextcommerce/ui';
 import { cn, formatINR } from '@nextcommerce/utilities';
 import { DMarketLogo } from '@/components/common/dmarket-logo';
@@ -39,6 +47,7 @@ import type { Category, Product } from '@/types/storefront';
 export function Header() {
   const router = useRouter();
   const pathname = usePathname();
+  const { notify } = useToast();
   const { user, isAuthenticated, logout } = useAuth();
   const cartBadgeCount = useStorefrontUiStore((s) => s.cartBadgeCount);
   const wishlistBadgeCount = useStorefrontUiStore((s) => s.wishlistBadgeCount);
@@ -49,12 +58,24 @@ export function Header() {
   const setDeliveryLocation = useMarketplaceStore((s) => s.setDeliveryLocation);
   const cartItems = useMarketplaceStore((s) => s.cartItems);
   const wishlistIds = useMarketplaceStore((s) => s.wishlistIds);
+  const customerProfile = useMarketplaceStore((s) => s.customerProfile);
+
+  const displayName = customerProfile?.name ?? user?.name ?? 'Guest';
+  const displayEmail = customerProfile?.email ?? user?.email ?? '';
+  const initials =
+    displayName
+      .split(/[\s._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'DM';
 
   const displayCartCount =
     cartBadgeCount || cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const displayWishlistCount = wishlistBadgeCount || wishlistIds.length;
 
   const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [suggestions, setSuggestions] = useState<{ products: Product[]; categories: Category[] }>({
@@ -62,6 +83,10 @@ export function Header() {
     categories: [],
   });
   const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAccountMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -150,28 +175,57 @@ export function Header() {
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              <div className="px-2 py-1.5 text-xs font-semibold text-slate-700">
-                Choose Delivery Location
+            <DropdownMenuContent align="start" className="w-72 rounded-2xl p-2 shadow-xl">
+              <div className="rounded-xl bg-gradient-to-br from-indigo-50 via-white to-blue-50 p-3">
+                <p className="text-xs font-bold text-slate-900">Choose Delivery Location</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Select a city for accurate delivery dates &amp; availability
+                </p>
               </div>
               <DropdownMenuSeparator />
-              {DELIVERY_LOCATIONS.map((loc) => (
-                <DropdownMenuItem
-                  key={loc.pincode}
-                  onClick={() => setDeliveryLocation(loc)}
-                  className="flex items-center justify-between"
-                >
-                  <div>
-                    <p className="font-medium text-slate-900">
-                      {loc.city} ({loc.pincode})
-                    </p>
-                    <p className="text-[11px] text-slate-500">{loc.etaText}</p>
-                  </div>
-                  {deliveryLocation.pincode === loc.pincode ? (
-                    <Badge variant="primary">Active</Badge>
-                  ) : null}
-                </DropdownMenuItem>
-              ))}
+              <div className="space-y-1">
+                {DELIVERY_LOCATIONS.map((loc) => {
+                  const isActive = deliveryLocation.pincode === loc.pincode;
+                  return (
+                    <DropdownMenuItem
+                      key={loc.pincode}
+                      onClick={() => {
+                        setDeliveryLocation(loc);
+                        notify({
+                          title: 'Delivery location updated',
+                          description: `Delivering to ${loc.city} (${loc.pincode}) · ${loc.etaText}`,
+                        });
+                      }}
+                      className={cn(
+                        'flex items-center justify-between rounded-xl px-2.5 py-2 transition-colors',
+                        isActive ? 'bg-indigo-50/80 text-indigo-950' : 'hover:bg-slate-50',
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+                            isActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500',
+                          )}
+                        >
+                          <MapPin className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-semibold text-slate-900">
+                            {loc.city} ({loc.pincode})
+                          </p>
+                          <p className="text-[11px] text-slate-500">{loc.etaText}</p>
+                        </div>
+                      </div>
+                      {isActive ? (
+                        <Badge variant="primary" className="gap-1 text-[10px]">
+                          <CheckCircle2 className="h-3 w-3" /> Active
+                        </Badge>
+                      ) : null}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -275,59 +329,197 @@ export function Header() {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2">
-          {/* Account Dropdown */}
-          <DropdownMenu>
+          {/* Account Profile Dropdown */}
+          <DropdownMenu open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label="Account menu"
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3 text-slate-700 transition-all hover:border-indigo-200 hover:bg-indigo-50/40"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200/90 bg-white pl-1.5 pr-3 text-slate-700 shadow-xs transition-all hover:border-indigo-300 hover:bg-indigo-50/40"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                  <User className="h-3.5 w-3.5" />
-                </span>
-                <span className="hidden text-xs font-semibold sm:inline">
-                  {isAuthenticated ? (user?.name ?? 'Account') : 'Sign In'}
+                {isAuthenticated ? (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-[11px] font-bold text-white shadow-xs">
+                    {initials}
+                  </span>
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                    <User className="h-4 w-4" />
+                  </span>
+                )}
+                <span className="hidden text-xs font-semibold text-slate-800 sm:inline">
+                  {isAuthenticated ? displayName.split(/[\s._-]+/)[0] : 'Sign In'}
                 </span>
                 <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:inline" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-72 rounded-2xl p-2 shadow-xl">
               {isAuthenticated ? (
                 <>
-                  <div className="px-2 py-1.5">
-                    <p className="text-xs font-semibold text-slate-900">{user?.name}</p>
-                    <p className="truncate text-[11px] text-slate-500">{user?.email}</p>
+                  <div className="flex items-center gap-3 rounded-xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-3 text-white">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-sm font-extrabold text-white ring-2 ring-white/25">
+                      {initials}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-white">{displayName}</p>
+                      <p className="truncate text-[11px] text-slate-300">{displayEmail}</p>
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                        <Award className="h-3 w-3" />
+                        {customerProfile?.tier ?? 'DMarket Plus'} ·{' '}
+                        {customerProfile?.rewardsPoints ?? 450} Coins
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 space-y-0.5">
+                    <DropdownMenuItem
+                      onClick={() => router.push('/account')}
+                      className="rounded-lg py-2"
+                    >
+                      <User className="mr-2.5 h-4 w-4 text-indigo-600" />
+                      <span className="flex-1 font-medium">My Profile &amp; Account</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/orders')}
+                      className="rounded-lg py-2"
+                    >
+                      <Package className="mr-2.5 h-4 w-4 text-indigo-600" />
+                      <span className="flex-1 font-medium">My Orders</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/wishlist')}
+                      className="rounded-lg py-2"
+                    >
+                      <Heart className="mr-2.5 h-4 w-4 text-rose-500" />
+                      <span className="flex-1 font-medium">Wishlist</span>
+                      <Badge variant="default" className="text-[10px]">
+                        {displayWishlistCount}
+                      </Badge>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/account')}
+                      className="rounded-lg py-2"
+                    >
+                      <Award className="mr-2.5 h-4 w-4 text-amber-500" />
+                      <span className="flex-1 font-medium">DMarket Rewards</span>
+                      <span className="text-[11px] font-bold text-amber-600">
+                        {customerProfile?.rewardsPoints ?? 450} pts
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/account')}
+                      className="rounded-lg py-2"
+                    >
+                      <Settings className="mr-2.5 h-4 w-4 text-slate-500" />
+                      <span className="flex-1 font-medium">Account Settings</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        notify({
+                          title: 'DMarket Mobile App',
+                          description: 'Available soon on Google Play Store & Apple App Store.',
+                        })
+                      }
+                      className="rounded-lg py-2"
+                    >
+                      <Smartphone className="mr-2.5 h-4 w-4 text-emerald-600" />
+                      <span className="flex-1 font-medium">Download App</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/help')}
+                      className="rounded-lg py-2"
+                    >
+                      <HelpCircle className="mr-2.5 h-4 w-4 text-slate-500" />
+                      <span className="flex-1 font-medium">Help &amp; Support</span>
+                    </DropdownMenuItem>
                   </div>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/account')}>
-                    <User className="mr-2 h-4 w-4" /> My Account
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/orders')}>
-                    <Package className="mr-2 h-4 w-4" /> My Orders
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => void logout()}>
-                    <LogOut className="mr-2 h-4 w-4" /> Sign Out
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void logout();
+                      notify({ title: 'Signed out', description: 'You have been signed out.' });
+                    }}
+                    className="rounded-lg py-2 text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+                  >
+                    <LogOut className="mr-2.5 h-4 w-4" />
+                    <span className="font-semibold">Sign Out</span>
                   </DropdownMenuItem>
                 </>
               ) : (
                 <>
-                  <div className="px-2 py-1.5">
-                    <p className="text-xs font-semibold text-slate-900">Welcome to DMarket</p>
-                    <p className="text-[11px] text-slate-500">
-                      Sign in for orders &amp; exclusive deals
+                  <div className="rounded-xl bg-gradient-to-br from-indigo-50 via-white to-blue-50 p-3">
+                    <p className="text-sm font-bold text-slate-900">Welcome to DMarket</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Sign in for personalized deals, rewards &amp; order tracking
                     </p>
+                    <div className="mt-2.5 flex gap-2">
+                      <Button
+                        size="sm"
+                        className="h-8 flex-1 rounded-lg bg-indigo-600 text-xs font-semibold hover:bg-indigo-700"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          router.push('/login');
+                        }}
+                      >
+                        <LogIn className="mr-1.5 h-3.5 w-3.5" /> Sign In
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 flex-1 rounded-lg text-xs font-semibold"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          router.push('/register');
+                        }}
+                      >
+                        <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Register
+                      </Button>
+                    </div>
                   </div>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/login')}>Sign In</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/register')}>
-                    Create Account
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/orders')}>
-                    Track Orders
-                  </DropdownMenuItem>
+                  <div className="space-y-0.5">
+                    <DropdownMenuItem
+                      onClick={() => router.push('/orders')}
+                      className="rounded-lg py-2"
+                    >
+                      <Package className="mr-2.5 h-4 w-4 text-indigo-600" />
+                      <span>Track Orders</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/wishlist')}
+                      className="rounded-lg py-2"
+                    >
+                      <Heart className="mr-2.5 h-4 w-4 text-rose-500" />
+                      <span className="flex-1">Wishlist</span>
+                      <Badge variant="default" className="text-[10px]">
+                        {displayWishlistCount}
+                      </Badge>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/products?sort=price-asc')}
+                      className="rounded-lg py-2"
+                    >
+                      <Award className="mr-2.5 h-4 w-4 text-amber-500" />
+                      <span>Rewards &amp; Offers</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        notify({
+                          title: 'DMarket Mobile App',
+                          description: 'Available soon on Google Play Store & Apple App Store.',
+                        })
+                      }
+                      className="rounded-lg py-2"
+                    >
+                      <Smartphone className="mr-2.5 h-4 w-4 text-emerald-600" />
+                      <span>Download App</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => router.push('/help')}
+                      className="rounded-lg py-2"
+                    >
+                      <HelpCircle className="mr-2.5 h-4 w-4 text-slate-500" />
+                      <span>Help Center</span>
+                    </DropdownMenuItem>
+                  </div>
                 </>
               )}
             </DropdownMenuContent>
