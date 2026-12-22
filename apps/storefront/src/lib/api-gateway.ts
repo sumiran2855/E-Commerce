@@ -38,6 +38,66 @@ export interface LoginRequestDto {
   password: string;
 }
 
+export interface CartItemDto {
+  productId: string;
+  sku?: string;
+  sellerId?: string;
+  quantity: number;
+  displayPriceInPaise: number;
+  titleSnapshot?: string;
+  imageSnapshot?: string;
+}
+
+export interface CartSummaryDto {
+  items: CartItemDto[];
+  itemCount: number;
+  subtotalInPaise: number;
+  deliveryChargeInPaise: number;
+  totalInPaise: number;
+}
+
+export interface ShippingAddressDto {
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark?: string;
+}
+
+export interface OrderItemDto {
+  productId: string;
+  sku?: string;
+  sellerId?: string;
+  titleSnapshot: string;
+  unitPriceInPaise: number;
+  quantity: number;
+  imageSnapshot?: string;
+}
+
+export interface CreateOrderRequestDto {
+  items: OrderItemDto[];
+  shippingAddress: ShippingAddressDto;
+  deliveryMethod?: 'standard' | 'express';
+}
+
+export interface OrderRecordDto {
+  _id: string;
+  orderNumber: string;
+  userId: string;
+  status: string;
+  paymentStatus: string;
+  deliveryMethod: string;
+  items: OrderItemDto[];
+  shippingAddress?: ShippingAddressDto;
+  subtotalInPaise: number;
+  deliveryChargeInPaise: number;
+  totalInPaise: number;
+  createdAt: string;
+}
+
 /**
  * In-memory access token store (never persisted to localStorage/sessionStorage).
  * Refresh tokens are managed via HttpOnly cookies by the Backend API Gateway.
@@ -50,6 +110,17 @@ export function setGatewayAccessToken(token: string | null): void {
 
 export function getGatewayAccessToken(): string | null {
   return inMemoryAccessToken;
+}
+
+export function getGuestSessionId(): string {
+  if (typeof window === 'undefined') return 'ssr-guest';
+  const key = 'dmarket-guest-session-id';
+  let existing = window.localStorage.getItem(key);
+  if (!existing) {
+    existing = `guest-${crypto.randomUUID()}`;
+    window.localStorage.setItem(key, existing);
+  }
+  return existing;
 }
 
 const browserClient = createBrowserApiClient({
@@ -65,6 +136,8 @@ const browserClient = createBrowserApiClient({
 browserClient.raw.interceptors.request.use((config) => {
   if (inMemoryAccessToken) {
     config.headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+  } else {
+    config.headers.set('X-Guest-Session-Id', getGuestSessionId());
   }
   config.headers.set('X-Correlation-Id', crypto.randomUUID());
   return config;
@@ -152,6 +225,64 @@ export const apiGateway = {
 
     async me() {
       return unwrap(browserClient.get<GatewayResponse<AuthUserDto>>('/auth/me'));
+    },
+  },
+
+  cart: {
+    get() {
+      return unwrap(browserClient.get<GatewayResponse<CartSummaryDto>>('/cart'));
+    },
+    addItem(payload: CartItemDto) {
+      return unwrap(
+        browserClient.post<GatewayResponse<CartSummaryDto>, CartItemDto>('/cart/items', payload),
+      );
+    },
+    updateItem(productId: string, quantity: number) {
+      return unwrap(
+        browserClient.patch<GatewayResponse<CartSummaryDto>, { quantity: number }>(
+          `/cart/items/${encodeURIComponent(productId)}`,
+          { quantity },
+        ),
+      );
+    },
+    removeItem(productId: string) {
+      return unwrap(
+        browserClient.delete<GatewayResponse<CartSummaryDto>>(
+          `/cart/items/${encodeURIComponent(productId)}`,
+        ),
+      );
+    },
+    sync(items: CartItemDto[]) {
+      return unwrap(
+        browserClient.post<GatewayResponse<CartSummaryDto>, { items: CartItemDto[] }>(
+          '/cart/sync',
+          { items },
+        ),
+      );
+    },
+    clear() {
+      return unwrap(browserClient.delete<GatewayResponse<CartSummaryDto>>('/cart'));
+    },
+  },
+
+  orders: {
+    create(payload: CreateOrderRequestDto) {
+      return unwrap(
+        browserClient.post<GatewayResponse<OrderRecordDto>, CreateOrderRequestDto>(
+          '/orders',
+          payload,
+        ),
+      );
+    },
+    list(page = 1, limit = 20) {
+      return unwrap(
+        browserClient.get<GatewayResponse<OrderRecordDto[]>>(`/orders?page=${page}&limit=${limit}`),
+      );
+    },
+    getById(id: string) {
+      return unwrap(
+        browserClient.get<GatewayResponse<OrderRecordDto>>(`/orders/${encodeURIComponent(id)}`),
+      );
     },
   },
 };

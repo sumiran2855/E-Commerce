@@ -203,7 +203,11 @@ export default function CartPage() {
                 </p>
               ) : null}
 
-              <Button size="lg" className="mt-5 w-full" onClick={() => router.push('/checkout')}>
+              <Button
+                size="lg"
+                className="mt-5 h-11 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 font-bold text-white shadow-md shadow-indigo-500/20 transition-all hover:opacity-95"
+                onClick={() => router.push('/checkout')}
+              >
                 Proceed to Checkout
               </Button>
 

@@ -4,6 +4,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { publish } from '@nextcommerce/event-bus';
 import { DELIVERY_LOCATIONS } from '@/constants/storefront';
+import { MOCK_PRODUCTS } from '@/data/mock-catalog';
+import { apiGateway } from '@/lib/api-gateway';
 import { useStorefrontUiStore } from '@/lib/store';
 import type { CartItem, DeliveryLocation } from '@/types/storefront';
 
@@ -68,12 +70,27 @@ export const useMarketplaceStore = create<MarketplaceState>()(
 
         set({ cartItems: next });
         syncBadges(next, get().wishlistIds);
+        const product = MOCK_PRODUCTS.find((p) => p.id === productId);
+        if (product) {
+          void apiGateway.cart
+            .addItem({
+              productId: product.id,
+              sku: `SKU-${product.id.toUpperCase()}`,
+              sellerId: product.sellerName,
+              quantity,
+              displayPriceInPaise: product.priceInPaise,
+              titleSnapshot: product.name,
+              imageSnapshot: product.image,
+            })
+            .catch(() => {});
+        }
       },
 
       removeFromCart: (productId) => {
         const next = get().cartItems.filter((item) => item.productId !== productId);
         set({ cartItems: next });
         syncBadges(next, get().wishlistIds);
+        void apiGateway.cart.removeItem(productId).catch(() => {});
       },
 
       updateCartQuantity: (productId, quantity) => {
@@ -81,11 +98,13 @@ export const useMarketplaceStore = create<MarketplaceState>()(
           get().removeFromCart(productId);
           return;
         }
+        const nextQty = Math.min(10, quantity);
         const next = get().cartItems.map((item) =>
-          item.productId === productId ? { ...item, quantity: Math.min(10, quantity) } : item,
+          item.productId === productId ? { ...item, quantity: nextQty } : item,
         );
         set({ cartItems: next });
         syncBadges(next, get().wishlistIds);
+        void apiGateway.cart.updateItem(productId, nextQty).catch(() => {});
       },
 
       saveForLater: (productId) => {
@@ -104,6 +123,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       clearCart: () => {
         set({ cartItems: [] });
         syncBadges([], get().wishlistIds);
+        void apiGateway.cart.clear().catch(() => {});
       },
 
       toggleWishlist: (productId) => {
