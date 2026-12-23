@@ -4,7 +4,7 @@ export interface ApiClientConfig {
   mockMode?: boolean;
   csrfCookieName?: string;
   csrfHeaderName?: string;
-  onUnauthorized?: () => void;
+  onUnauthorized?: (requestUrl?: string) => void;
 }
 
 export interface RequestOptions {

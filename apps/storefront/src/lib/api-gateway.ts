@@ -3,6 +3,13 @@ import {
   createBrowserApiClient,
   type RequestOptions,
 } from '@nextcommerce/api-client';
+import {
+  clampSessionExpiry,
+  clearCookie,
+  DEFAULT_SESSION_LIFETIME_MS,
+  parseExpiryMs,
+} from '@nextcommerce/auth-client';
+import { publish } from '@nextcommerce/event-bus';
 import { storefrontEnv } from '@/lib/env';
 
 /**
@@ -25,6 +32,25 @@ export interface AuthUserDto {
 export interface LoginResponseDto {
   accessToken: string;
   user: AuthUserDto;
+}
+
+export interface RegisterResponseDto extends AuthUserDto {
+  isEmailVerified?: boolean;
+  verificationRequired?: boolean;
+  expiresInSeconds?: number;
+  devOtp?: string;
+}
+
+export interface VerifyEmailOtpRequestDto {
+  email: string;
+  code: string;
+}
+
+export interface ResendEmailOtpResponseDto {
+  sent: boolean;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+  devOtp?: string;
 }
 
 export interface RegisterRequestDto {
@@ -99,17 +125,69 @@ export interface OrderRecordDto {
 }
 
 /**
- * In-memory access token store (never persisted to localStorage/sessionStorage).
+ * In-memory access token and session expiry store (never persisted to localStorage/sessionStorage).
  * Refresh tokens are managed via HttpOnly cookies by the Backend API Gateway.
  */
 let inMemoryAccessToken: string | null = null;
+let inMemorySessionExpiresAt: string | null = null;
 
-export function setGatewayAccessToken(token: string | null): void {
+/** Auth endpoint paths where a 401 should NOT trigger global session-expired logout. */
+const AUTH_ENDPOINT_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+
+const CSRF_COOKIE_NAME = 'nc_csrf_token';
+
+/**
+ * Extracts the `exp` claim from a JWT payload strictly to cap client-side expiry.
+ * Never used for authorization decisions (backend always verifies token signatures).
+ */
+export function extractJwtExpiryIso(token: string): string | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1]) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const decoded =
+      typeof atob === 'function' ? atob(padded) : Buffer.from(padded, 'base64').toString('utf8');
+    const payload = JSON.parse(decoded) as { exp?: number };
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      return null;
+    }
+    return new Date(payload.exp * 1000).toISOString();
+  } catch {
+    return null;
+  }
+}
+
+export function setGatewayAccessToken(token: string | null, expiresAt?: string | null): void {
   inMemoryAccessToken = token;
+  if (!token) {
+    inMemorySessionExpiresAt = null;
+    return;
+  }
+  const tokenExp = expiresAt ?? extractJwtExpiryIso(token);
+  inMemorySessionExpiresAt = clampSessionExpiry(tokenExp, DEFAULT_SESSION_LIFETIME_MS);
 }
 
 export function getGatewayAccessToken(): string | null {
+  if (!inMemoryAccessToken) return null;
+  const expiryMs = parseExpiryMs(inMemorySessionExpiresAt);
+  if (expiryMs !== null && Date.now() >= expiryMs) {
+    inMemoryAccessToken = null;
+    inMemorySessionExpiresAt = null;
+    return null;
+  }
   return inMemoryAccessToken;
+}
+
+export function getGatewaySessionExpiresAt(): string | null {
+  return inMemorySessionExpiresAt;
+}
+
+export function clearAuthCookies(): void {
+  clearCookie(CSRF_COOKIE_NAME);
+  clearCookie('accessToken');
+  clearCookie('refreshToken');
+  clearCookie('session');
 }
 
 export function getGuestSessionId(): string {
@@ -126,16 +204,26 @@ export function getGuestSessionId(): string {
 const browserClient = createBrowserApiClient({
   baseUrl: storefrontEnv.NEXT_PUBLIC_API_BASE_URL,
   timeoutMs: 15_000,
-  csrfCookieName: 'nc_csrf_token',
+  csrfCookieName: CSRF_COOKIE_NAME,
   csrfHeaderName: 'X-CSRF-Token',
-  onUnauthorized: () => {
+  onUnauthorized: (requestUrl) => {
+    const isAuthEndpoint = Boolean(
+      requestUrl && AUTH_ENDPOINT_PATHS.some((path) => requestUrl.includes(path)),
+    );
+    const hadSession = Boolean(inMemoryAccessToken);
     inMemoryAccessToken = null;
+    inMemorySessionExpiresAt = null;
+    clearAuthCookies();
+    if (hadSession && !isAuthEndpoint) {
+      publish('user:logged-out', { reason: 'session-expired' });
+    }
   },
 });
 
 browserClient.raw.interceptors.request.use((config) => {
-  if (inMemoryAccessToken) {
-    config.headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+  const activeToken = getGatewayAccessToken();
+  if (activeToken) {
+    config.headers.set('Authorization', `Bearer ${activeToken}`);
   } else {
     config.headers.set('X-Guest-Session-Id', getGuestSessionId());
   }
@@ -183,9 +271,31 @@ export const apiGateway = {
   auth: {
     async register(payload: RegisterRequestDto) {
       return unwrap(
-        browserClient.post<GatewayResponse<AuthUserDto>, RegisterRequestDto>(
+        browserClient.post<GatewayResponse<RegisterResponseDto>, RegisterRequestDto>(
           '/auth/register',
           payload,
+        ),
+      );
+    },
+
+    async verifyEmailOtp(payload: VerifyEmailOtpRequestDto) {
+      const res = await unwrap(
+        browserClient.post<GatewayResponse<LoginResponseDto>, VerifyEmailOtpRequestDto>(
+          '/auth/verify-email-otp',
+          payload,
+        ),
+      );
+      if (res.data?.accessToken) {
+        setGatewayAccessToken(res.data.accessToken);
+      }
+      return res;
+    },
+
+    async resendEmailOtp(email: string) {
+      return unwrap(
+        browserClient.post<GatewayResponse<ResendEmailOtpResponseDto>, { email: string }>(
+          '/auth/resend-email-otp',
+          { email },
         ),
       );
     },
@@ -220,6 +330,7 @@ export const apiGateway = {
         );
       } finally {
         setGatewayAccessToken(null);
+        clearAuthCookies();
       }
     },
 

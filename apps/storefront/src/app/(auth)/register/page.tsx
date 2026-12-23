@@ -6,20 +6,16 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Mail, Phone, User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { useAuth } from '@nextcommerce/auth-client';
 import { Button, Input, Label, useToast } from '@nextcommerce/ui';
 import { AuthShell } from '@/features/auth/auth-shell';
 import { GoogleAuthButton } from '@/features/auth/google-auth-button';
 import { PasswordField } from '@/features/auth/password-field';
 import { registerSchema, type RegisterFormValues } from '@/schemas/auth.schema';
 import { registerCustomer } from '@/services/auth.service';
-import { useMarketplaceStore } from '@/store/marketplace-store';
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { login } = useAuth();
   const { notify } = useToast();
-  const setCustomerProfile = useMarketplaceStore((s) => s.setCustomerProfile);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -55,19 +51,16 @@ export default function RegisterPage() {
       return;
     }
 
-    setCustomerProfile({
-      name: result.user?.name ?? values.fullName.trim(),
-      email: result.user?.email ?? values.email.trim(),
-      rewardsPoints: 200,
-      tier: 'DMarket Member',
-    });
-    await login();
+    const normalizedEmail = values.email.trim().toLowerCase();
+    if (result.devOtp && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(`dmarket-dev-otp:${normalizedEmail}`, result.devOtp);
+    }
 
     notify({
-      title: 'Welcome to DMarket!',
-      description: result.message,
+      title: 'Check your email',
+      description: `We sent a 6-digit verification code to ${normalizedEmail}.`,
     });
-    router.push('/auth/success?flow=register');
+    router.push(`/verify-otp?email=${encodeURIComponent(normalizedEmail)}&flow=register`);
   }
 
   return (

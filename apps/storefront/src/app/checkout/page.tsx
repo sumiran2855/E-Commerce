@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   CreditCard,
   Lock,
@@ -21,8 +22,10 @@ import { useForm } from 'react-hook-form';
 import { useAuth } from '@nextcommerce/auth-client';
 import { Badge, Button, EmptyState, Input, Label, useToast } from '@nextcommerce/ui';
 import { cn, formatINR } from '@nextcommerce/utilities';
+import { CouponBox } from '@/components/checkout/coupon-box';
 import { MOCK_PRODUCTS } from '@/data/mock-catalog';
 import type { OrderRecordDto } from '@/lib/api-gateway';
+import { validateAndCalculateCoupon } from '@/lib/coupon-validator';
 import {
   checkoutAddressSchema,
   placeCheckoutOrder,
@@ -38,6 +41,7 @@ export default function CheckoutPage() {
   const cartItems = useMarketplaceStore((s) => s.cartItems);
   const clearCart = useMarketplaceStore((s) => s.clearCart);
   const customerProfile = useMarketplaceStore((s) => s.customerProfile);
+  const appliedCouponCode = useMarketplaceStore((s) => s.appliedCouponCode);
 
   const [selectedAddressId, setSelectedAddressId] = useState<string>(PRESET_ADDRESSES[0]!.id);
   const [useCustomAddress, setUseCustomAddress] = useState(false);
@@ -81,9 +85,21 @@ export default function CheckoutPage() {
     0,
   );
   const discount = Math.max(0, totalMrp - subtotal);
-  const deliveryCharge =
+  const baseDeliveryCharge =
     deliveryMethod === 'express' ? 9900 : subtotal >= 49900 || subtotal === 0 ? 0 : 4900;
-  const totalPayable = subtotal + deliveryCharge;
+  const couponResult = appliedCouponCode
+    ? validateAndCalculateCoupon(appliedCouponCode, {
+        subtotalInPaise: subtotal,
+        deliveryChargeInPaise: baseDeliveryCharge,
+        isAuthenticated,
+      })
+    : null;
+  const appliedCoupon = couponResult?.valid ? couponResult.coupon : null;
+  const couponDiscount = appliedCoupon?.discountInPaise ?? 0;
+  const deliveryCharge = appliedCoupon?.freeDelivery ? 0 : baseDeliveryCharge;
+  const totalPayable = Math.max(0, subtotal - couponDiscount + deliveryCharge);
+  const totalSavings =
+    discount + couponDiscount + (appliedCoupon?.freeDelivery ? baseDeliveryCharge : 0);
 
   const activeAddress: CheckoutAddressFormValues =
     useCustomAddress && customAddress
@@ -235,15 +251,66 @@ export default function CheckoutPage() {
           </p>
         </div>
 
-        <ol className="flex items-center gap-2 text-xs font-semibold">
-          <li className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">1. Cart</li>
-          <span className="text-slate-300">→</span>
-          <li className="rounded-full bg-indigo-600 px-3 py-1 text-white">
-            2. Address &amp; Review
-          </li>
-          <span className="text-slate-300">→</span>
-          <li className="rounded-full bg-slate-100 px-3 py-1 text-slate-500">3. Payment</li>
-        </ol>
+        <nav
+          aria-label="Checkout progress"
+          className="rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 sm:px-5"
+        >
+          <ol className="flex items-center gap-2 sm:gap-3">
+            {/* Step 1: Completed */}
+            <li className="flex items-center gap-2.5">
+              <Link
+                href="/cart"
+                className="group flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm shadow-emerald-500/25 transition-transform group-hover:scale-105">
+                  <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
+                </span>
+                <div className="leading-tight">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-600">
+                    Done
+                  </span>
+                  <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-700 sm:text-sm">
+                    Cart
+                  </span>
+                </div>
+              </Link>
+            </li>
+
+            {/* Connector 1 -> 2 */}
+            <li aria-hidden="true" className="h-0.5 w-6 rounded-full bg-emerald-400 sm:w-10" />
+
+            {/* Step 2: Current */}
+            <li aria-current="step" className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-xs font-bold text-white shadow-md shadow-indigo-500/25 ring-4 ring-indigo-500/15">
+                2
+              </span>
+              <div className="leading-tight">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
+                  Step 2 of 3
+                </span>
+                <span className="whitespace-nowrap text-xs font-extrabold text-slate-900 sm:text-sm">
+                  Address &amp; Review
+                </span>
+              </div>
+            </li>
+
+            {/* Connector 2 -> 3 */}
+            <li aria-hidden="true" className="h-0.5 w-6 rounded-full bg-slate-200 sm:w-10" />
+
+            {/* Step 3: Upcoming */}
+            <li className="flex items-center gap-2.5 opacity-65">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-xs font-bold text-slate-500">
+                3
+              </span>
+              <div className="leading-tight">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Next
+                </span>
+                <span className="text-xs font-semibold text-slate-500 sm:text-sm">Payment</span>
+              </div>
+            </li>
+          </ol>
+        </nav>
       </div>
 
       {detailedItems.length === 0 ? (
@@ -496,6 +563,11 @@ export default function CheckoutPage() {
           <aside className="lg:col-span-4">
             <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-base font-bold text-slate-900">Order Summary</h2>
+
+              <div className="mt-4">
+                <CouponBox subtotalInPaise={subtotal} deliveryChargeInPaise={baseDeliveryCharge} />
+              </div>
+
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-slate-600">Total MRP</dt>
@@ -505,6 +577,12 @@ export default function CheckoutPage() {
                   <dt className="text-slate-600">Product Discount</dt>
                   <dd className="font-medium text-emerald-700">−{formatINR(discount)}</dd>
                 </div>
+                {couponDiscount > 0 ? (
+                  <div className="flex justify-between">
+                    <dt className="text-slate-600">Coupon ({appliedCoupon?.code})</dt>
+                    <dd className="font-medium text-emerald-700">−{formatINR(couponDiscount)}</dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <dt className="text-slate-600">Delivery Charges</dt>
                   <dd className="font-medium text-slate-900">
@@ -520,6 +598,12 @@ export default function CheckoutPage() {
                   <dd>{formatINR(totalPayable)}</dd>
                 </div>
               </dl>
+
+              {totalSavings > 0 ? (
+                <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+                  You save {formatINR(totalSavings)} on this order!
+                </p>
+              ) : null}
 
               {submitError ? (
                 <div

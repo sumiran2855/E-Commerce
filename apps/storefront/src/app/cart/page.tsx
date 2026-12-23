@@ -4,17 +4,22 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bookmark, Minus, Plus, ShieldCheck, ShoppingBag, Trash2 } from 'lucide-react';
+import { useAuth } from '@nextcommerce/auth-client';
 import { Button, EmptyState, useToast } from '@nextcommerce/ui';
 import { formatINR } from '@nextcommerce/utilities';
+import { CouponBox } from '@/components/checkout/coupon-box';
 import { MOCK_PRODUCTS } from '@/data/mock-catalog';
+import { validateAndCalculateCoupon } from '@/lib/coupon-validator';
 import { useMarketplaceStore } from '@/store/marketplace-store';
 
 export default function CartPage() {
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const { notify } = useToast();
 
   const cartItems = useMarketplaceStore((s) => s.cartItems);
   const savedForLaterIds = useMarketplaceStore((s) => s.savedForLaterIds);
+  const appliedCouponCode = useMarketplaceStore((s) => s.appliedCouponCode);
   const updateCartQuantity = useMarketplaceStore((s) => s.updateCartQuantity);
   const removeFromCart = useMarketplaceStore((s) => s.removeFromCart);
   const saveForLater = useMarketplaceStore((s) => s.saveForLater);
@@ -40,8 +45,20 @@ export default function CartPage() {
     0,
   );
   const discount = Math.max(0, totalMrp - subtotal);
-  const deliveryCharge = subtotal >= 49900 || subtotal === 0 ? 0 : 4900;
-  const totalAmount = subtotal + deliveryCharge;
+  const baseDeliveryCharge = subtotal >= 49900 || subtotal === 0 ? 0 : 4900;
+  const couponResult = appliedCouponCode
+    ? validateAndCalculateCoupon(appliedCouponCode, {
+        subtotalInPaise: subtotal,
+        deliveryChargeInPaise: baseDeliveryCharge,
+        isAuthenticated,
+      })
+    : null;
+  const appliedCoupon = couponResult?.valid ? couponResult.coupon : null;
+  const couponDiscount = appliedCoupon?.discountInPaise ?? 0;
+  const deliveryCharge = appliedCoupon?.freeDelivery ? 0 : baseDeliveryCharge;
+  const totalAmount = Math.max(0, subtotal - couponDiscount + deliveryCharge);
+  const totalSavings =
+    discount + couponDiscount + (appliedCoupon?.freeDelivery ? baseDeliveryCharge : 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6 lg:px-8">
@@ -172,6 +189,11 @@ export default function CartPage() {
           <aside className="lg:col-span-4">
             <div className="sticky top-24 rounded-xl border border-[var(--nc-border)] bg-[var(--nc-bg)] p-6 shadow-xs">
               <h2 className="text-base font-bold text-[var(--nc-text)]">Price Breakdown</h2>
+
+              <div className="mt-4">
+                <CouponBox subtotalInPaise={subtotal} deliveryChargeInPaise={baseDeliveryCharge} />
+              </div>
+
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-[var(--nc-text-secondary)]">Total MRP</dt>
@@ -181,6 +203,16 @@ export default function CartPage() {
                   <dt className="text-[var(--nc-text-secondary)]">Product Discount</dt>
                   <dd className="font-medium text-[var(--nc-success)]">−{formatINR(discount)}</dd>
                 </div>
+                {couponDiscount > 0 ? (
+                  <div className="flex justify-between">
+                    <dt className="text-[var(--nc-text-secondary)]">
+                      Coupon ({appliedCoupon?.code})
+                    </dt>
+                    <dd className="font-medium text-[var(--nc-success)]">
+                      −{formatINR(couponDiscount)}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <dt className="text-[var(--nc-text-secondary)]">Delivery Charges</dt>
                   <dd className="font-medium text-[var(--nc-text)]">
@@ -197,9 +229,9 @@ export default function CartPage() {
                 </div>
               </dl>
 
-              {discount > 0 ? (
+              {totalSavings > 0 ? (
                 <p className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-xs font-medium text-[var(--nc-success)]">
-                  You save {formatINR(discount)} on this order!
+                  You save {formatINR(totalSavings)} on this order!
                 </p>
               ) : null}
 

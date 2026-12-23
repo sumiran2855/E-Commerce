@@ -46,7 +46,7 @@ export function createBrowserApiClient(config: ApiClientConfig): BrowserApiClien
     (error: AxiosError<{ message?: string; code?: string; requestId?: string }>) => {
       const statusCode = error.response?.status ?? 500;
       if (statusCode === 401 && onUnauthorized) {
-        onUnauthorized();
+        onUnauthorized(error.config?.url);
       }
 
       const apiError = new ApiClientError({

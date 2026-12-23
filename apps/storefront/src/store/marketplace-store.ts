@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createSessionExpiry, DEFAULT_SESSION_LIFETIME_MS } from '@nextcommerce/auth-client';
 import { publish } from '@nextcommerce/event-bus';
 import { DELIVERY_LOCATIONS } from '@/constants/storefront';
 import { MOCK_PRODUCTS } from '@/data/mock-catalog';
@@ -23,6 +24,8 @@ export interface MarketplaceState {
   recentlyViewedIds: string[];
   deliveryLocation: DeliveryLocation;
   customerProfile: CustomerProfile | null;
+  sessionExpiresAt: string | null;
+  appliedCouponCode: string | null;
   addToCart: (productId: string, quantity?: number) => void;
   removeFromCart: (productId: string) => void;
   updateCartQuantity: (productId: string, quantity: number) => void;
@@ -33,7 +36,9 @@ export interface MarketplaceState {
   removeFromWishlist: (productId: string) => void;
   recordProductView: (productId: string) => void;
   setDeliveryLocation: (location: DeliveryLocation) => void;
-  setCustomerProfile: (profile: CustomerProfile | null) => void;
+  setCustomerProfile: (profile: CustomerProfile | null, expiresAt?: string | null) => void;
+  clearAuthSession: () => void;
+  setAppliedCouponCode: (code: string | null) => void;
 }
 
 function syncBadges(cartItems: CartItem[], wishlistIds: string[]) {
@@ -56,6 +61,8 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       recentlyViewedIds: ['prod-1', 'prod-4', 'prod-5', 'prod-12'],
       deliveryLocation: DELIVERY_LOCATIONS[0]!,
       customerProfile: null,
+      sessionExpiresAt: null,
+      appliedCouponCode: null,
 
       addToCart: (productId, quantity = 1) => {
         const current = get().cartItems;
@@ -121,7 +128,7 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       },
 
       clearCart: () => {
-        set({ cartItems: [] });
+        set({ cartItems: [], appliedCouponCode: null });
         syncBadges([], get().wishlistIds);
         void apiGateway.cart.clear().catch(() => {});
       },
@@ -147,12 +154,33 @@ export const useMarketplaceStore = create<MarketplaceState>()(
       },
 
       setDeliveryLocation: (deliveryLocation) => set({ deliveryLocation }),
-      setCustomerProfile: (customerProfile) => set({ customerProfile }),
+      setCustomerProfile: (customerProfile, expiresAt) =>
+        set({
+          customerProfile,
+          sessionExpiresAt: customerProfile
+            ? (expiresAt ?? createSessionExpiry(DEFAULT_SESSION_LIFETIME_MS))
+            : null,
+        }),
+      clearAuthSession: () => set({ customerProfile: null, sessionExpiresAt: null }),
+      setAppliedCouponCode: (code) =>
+        set({ appliedCouponCode: code ? code.trim().toUpperCase() : null }),
     }),
     {
       name: 'nextcommerce-marketplace-v1',
+      // Security: Never persist authentication/profile data across browser restarts.
+      // Only non-sensitive shopping preferences and cart/wishlist items are persisted.
+      partialize: (state) => ({
+        cartItems: state.cartItems,
+        savedForLaterIds: state.savedForLaterIds,
+        wishlistIds: state.wishlistIds,
+        recentlyViewedIds: state.recentlyViewedIds,
+        deliveryLocation: state.deliveryLocation,
+        appliedCouponCode: state.appliedCouponCode,
+      }),
       onRehydrateStorage: () => (state) => {
         if (state) {
+          // Ensure any legacy persisted auth state is immediately stripped in memory.
+          state.clearAuthSession();
           syncBadges(state.cartItems, state.wishlistIds);
         }
       },

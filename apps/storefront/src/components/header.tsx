@@ -395,7 +395,7 @@ export function Header() {
                       </Badge>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      onClick={() => router.push('/account')}
+                      onClick={() => router.push('/rewards')}
                       className="rounded-lg py-2"
                     >
                       <Award className="mr-2.5 h-4 w-4 text-amber-500" />
@@ -477,24 +477,7 @@ export function Header() {
                   <DropdownMenuSeparator />
                   <div className="space-y-0.5">
                     <DropdownMenuItem
-                      onClick={() => router.push('/orders')}
-                      className="rounded-lg py-2"
-                    >
-                      <Package className="mr-2.5 h-4 w-4 text-indigo-600" />
-                      <span>Track Orders</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => router.push('/wishlist')}
-                      className="rounded-lg py-2"
-                    >
-                      <Heart className="mr-2.5 h-4 w-4 text-rose-500" />
-                      <span className="flex-1">Wishlist</span>
-                      <Badge variant="default" className="text-[10px]">
-                        {displayWishlistCount}
-                      </Badge>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => router.push('/products?sort=price-asc')}
+                      onClick={() => router.push('/rewards')}
                       className="rounded-lg py-2"
                     >
                       <Award className="mr-2.5 h-4 w-4 text-amber-500" />
@@ -525,34 +508,38 @@ export function Header() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Wishlist */}
-          <Link
-            href="/wishlist"
-            aria-label={`Wishlist (${displayWishlistCount} items)`}
-            className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition-all hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600"
-          >
-            <Heart className="h-4.5 w-4.5" />
-            {displayWishlistCount > 0 ? (
-              <span className="absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
-                {displayWishlistCount}
-              </span>
-            ) : null}
-          </Link>
+          {isAuthenticated ? (
+            <>
+              {/* Wishlist */}
+              <Link
+                href="/wishlist"
+                aria-label={`Wishlist (${displayWishlistCount} items)`}
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-700 transition-all hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600"
+              >
+                <Heart className="h-4.5 w-4.5" />
+                {displayWishlistCount > 0 ? (
+                  <span className="absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
+                    {displayWishlistCount}
+                  </span>
+                ) : null}
+              </Link>
 
-          {/* Cart */}
-          <Link
-            href="/cart"
-            aria-label={`Shopping cart (${displayCartCount} items)`}
-            className="relative inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-3.5 text-white shadow-xs transition-all hover:bg-indigo-600"
-          >
-            <ShoppingBag className="h-4.5 w-4.5" />
-            <span className="hidden text-xs font-semibold sm:inline">Cart</span>
-            {displayCartCount > 0 ? (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-slate-950">
-                {displayCartCount}
-              </span>
-            ) : null}
-          </Link>
+              {/* Cart */}
+              <Link
+                href="/cart"
+                aria-label={`Shopping cart (${displayCartCount} items)`}
+                className="relative inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-3.5 text-white shadow-xs transition-all hover:bg-indigo-600"
+              >
+                <ShoppingBag className="h-4.5 w-4.5" />
+                <span className="hidden text-xs font-semibold sm:inline">Cart</span>
+                {displayCartCount > 0 ? (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-slate-950">
+                    {displayCartCount}
+                  </span>
+                ) : null}
+              </Link>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -719,20 +706,24 @@ export function Header() {
               </div>
 
               <div className="mt-6 space-y-1 border-t border-slate-100 pt-4">
-                <Link
-                  href="/wishlist"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-                >
-                  Wishlist ({displayWishlistCount})
-                </Link>
-                <Link
-                  href="/cart"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-                >
-                  Shopping Cart ({displayCartCount})
-                </Link>
+                {isAuthenticated ? (
+                  <>
+                    <Link
+                      href="/wishlist"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                    >
+                      Wishlist ({displayWishlistCount})
+                    </Link>
+                    <Link
+                      href="/cart"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                    >
+                      Shopping Cart ({displayCartCount})
+                    </Link>
+                  </>
+                ) : null}
                 <Link
                   href="/help"
                   onClick={() => setMobileMenuOpen(false)}

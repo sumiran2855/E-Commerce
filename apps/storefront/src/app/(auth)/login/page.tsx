@@ -42,7 +42,7 @@ export default function LoginPage() {
     if (!result.success) {
       if (result.errorCode === 'account_not_verified') {
         router.push(
-          `/verify-email?email=${encodeURIComponent(values.identifier)}&reason=unverified`,
+          `/verify-otp?email=${encodeURIComponent(values.identifier.trim().toLowerCase())}&flow=login`,
         );
         return;
       }

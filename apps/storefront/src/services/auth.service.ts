@@ -6,6 +6,9 @@ export interface MockAuthResponse {
   success: boolean;
   message: string;
   errorCode?: AuthErrorCode;
+  requiresVerification?: boolean;
+  devOtp?: string;
+  expiresInSeconds?: number;
   user?: {
     id: string;
     name: string;
@@ -43,6 +46,13 @@ export async function loginWithPassword(
     };
   } catch (err) {
     if (err instanceof ApiClientError) {
+      if (err.statusCode === 403) {
+        return {
+          success: false,
+          errorCode: 'account_not_verified',
+          message: err.message || 'Please verify your email address before signing in.',
+        };
+      }
       if (err.statusCode === 401) {
         const isLocked = err.message.toLowerCase().includes('locked');
         return {
@@ -88,24 +98,16 @@ export async function registerCustomer(payload: {
       password: payload.password,
     });
 
-    // Issue session tokens immediately after registration
-    try {
-      const loginRes = await apiGateway.auth.login({
-        email: normalizedEmail,
-        password: payload.password,
-      });
-      return {
-        success: true,
-        message: 'Account created and signed in successfully.',
-        user: loginRes.data.user,
-      };
-    } catch {
-      return {
-        success: true,
-        message: registerRes.message ?? 'Account created successfully. Please sign in.',
-        user: registerRes.data,
-      };
-    }
+    return {
+      success: true,
+      requiresVerification: true,
+      expiresInSeconds: registerRes.data?.expiresInSeconds,
+      devOtp: registerRes.data?.devOtp,
+      message:
+        registerRes.message ??
+        'Account created! Enter the 6-digit verification code sent to your email.',
+      user: registerRes.data,
+    };
   } catch (err) {
     if (err instanceof ApiClientError) {
       if (err.statusCode === 409) {
@@ -171,6 +173,58 @@ export async function requestPasswordReset(identifier: string): Promise<MockAuth
     success: true,
     message: `Verification code sent to ${identifier}.`,
   };
+}
+
+export async function verifyEmailOtp(email: string, otp: string): Promise<MockAuthResponse> {
+  try {
+    const res = await apiGateway.auth.verifyEmailOtp({
+      email: email.trim().toLowerCase(),
+      code: otp.trim(),
+    });
+    return {
+      success: true,
+      message: res.message ?? 'Email verified successfully.',
+      user: res.data.user,
+    };
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      const msg = err.message || 'Invalid verification code. Please try again.';
+      const lower = msg.toLowerCase();
+      if (lower.includes('too many')) {
+        return { success: false, errorCode: 'too_many_attempts', message: msg };
+      }
+      if (lower.includes('expired')) {
+        return { success: false, errorCode: 'reset_link_expired', message: msg };
+      }
+      return { success: false, errorCode: 'verification_failed', message: msg };
+    }
+    return {
+      success: false,
+      errorCode: 'network_error',
+      message: 'Unable to verify code right now. Please try again.',
+    };
+  }
+}
+
+export async function resendEmailOtp(email: string): Promise<MockAuthResponse> {
+  try {
+    const res = await apiGateway.auth.resendEmailOtp(email.trim().toLowerCase());
+    return {
+      success: true,
+      message: res.message ?? `A new 6-digit code has been sent to ${email}.`,
+      devOtp: res.data?.devOtp,
+      expiresInSeconds: res.data?.expiresInSeconds,
+    };
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      return { success: false, errorCode: 'general', message: err.message };
+    }
+    return {
+      success: false,
+      errorCode: 'network_error',
+      message: 'Unable to resend verification code. Please try again.',
+    };
+  }
 }
 
 export async function verifyOtp(otp: string): Promise<MockAuthResponse> {

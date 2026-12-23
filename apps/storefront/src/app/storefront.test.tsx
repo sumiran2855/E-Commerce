@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/providers/app-providers';
 import { RemoteModuleLoader } from '@/components/remote-module-loader';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock('@module-federation/enhanced/runtime', () => ({
   createInstance: () => ({
     loadRemote: vi.fn().mockRejectedValue(new Error('Remote offline')),
