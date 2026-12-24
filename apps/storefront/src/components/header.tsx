@@ -17,7 +17,6 @@ import {
   Menu,
   Package,
   Search,
-  Settings,
   ShoppingBag,
   Smartphone,
   Sparkles,
@@ -403,13 +402,6 @@ export function Header() {
                       <span className="text-[11px] font-bold text-amber-600">
                         {customerProfile?.rewardsPoints ?? 450} pts
                       </span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => router.push('/account')}
-                      className="rounded-lg py-2"
-                    >
-                      <Settings className="mr-2.5 h-4 w-4 text-slate-500" />
-                      <span className="flex-1 font-medium">Account Settings</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>

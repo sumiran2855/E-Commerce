@@ -3,15 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  Check,
-  MailCheck,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { AlertCircle, ArrowRight, Check, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@nextcommerce/auth-client';
 import { Button, Skeleton, useToast } from '@nextcommerce/ui';
 import { AuthShell } from '@/features/auth/auth-shell';
@@ -40,15 +32,9 @@ function VerifyOtpContent() {
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(30);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (isResetFlow || typeof window === 'undefined') return;
-    const key = `dmarket-dev-otp:${email.toLowerCase()}`;
-    const stored = window.sessionStorage.getItem(key);
-    if (stored) {
-      setDevOtpHint(stored);
-    }
   }, [email, isResetFlow]);
 
   useEffect(() => {
@@ -132,7 +118,6 @@ function VerifyOtpContent() {
     setOtp('');
     setCooldown(30);
     if (res.devOtp) {
-      setDevOtpHint(res.devOtp);
       if (typeof window !== 'undefined') {
         window.sessionStorage.setItem(`dmarket-dev-otp:${email.toLowerCase()}`, res.devOtp);
       }

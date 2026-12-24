@@ -120,8 +120,106 @@ export interface OrderRecordDto {
   shippingAddress?: ShippingAddressDto;
   subtotalInPaise: number;
   deliveryChargeInPaise: number;
+  couponCode?: string;
+  couponDiscountInPaise?: number;
   totalInPaise: number;
   createdAt: string;
+}
+
+export type GenderValue = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
+
+export interface AccountPreferencesDto {
+  emailNotifications: boolean;
+  smsNotifications: boolean;
+  promoOffers: boolean;
+}
+
+export interface UserAddressDto {
+  _id: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  country: string;
+  landmark?: string;
+  isDefaultShipping: boolean;
+  isDefaultBilling: boolean;
+  isDefault: boolean;
+}
+
+export interface UserProfileDto {
+  _id?: string;
+  authUserId: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  avatarUrl?: string;
+  dateOfBirth?: string;
+  gender?: GenderValue;
+  preferences?: AccountPreferencesDto;
+  deletionRequestedAt?: string | null;
+  deletionReason?: string | null;
+  addresses: UserAddressDto[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateProfilePayload {
+  fullName?: string;
+  phone?: string;
+  dateOfBirth?: string;
+  gender?: GenderValue;
+  preferences?: Partial<AccountPreferencesDto>;
+}
+
+export interface AddressPayload {
+  label?: string;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  country?: string;
+  landmark?: string;
+  isDefaultShipping?: boolean;
+  isDefaultBilling?: boolean;
+}
+
+export interface BackendCouponDto {
+  _id: string;
+  code: string;
+  title: string;
+  description?: string;
+  discountType: 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+  discountValue: number;
+  minOrderValueInPaise: number;
+  maxDiscountInPaise?: number;
+  expiryDate: string;
+  audience: 'PUBLIC' | 'MEMBER';
+  perUserLimit: number;
+  isActive: boolean;
+}
+
+export interface CouponRedemptionDto {
+  _id: string;
+  couponId: string;
+  couponCode: string;
+  userId: string;
+  orderId: string;
+  orderNumber?: string;
+  subtotalInPaise: number;
+  discountAmountInPaise: number;
+  freeDelivery: boolean;
+  status: 'RESERVED' | 'REDEEMED' | 'RELEASED' | 'RESTORED';
+  reservedAt: string;
+  redeemedAt?: string;
+  createdAt?: string;
 }
 
 /**
@@ -336,6 +434,99 @@ export const apiGateway = {
 
     async me() {
       return unwrap(browserClient.get<GatewayResponse<AuthUserDto>>('/auth/me'));
+    },
+
+    async changePassword(payload: { currentPassword: string; newPassword: string }) {
+      return unwrap(
+        browserClient.post<
+          GatewayResponse<{ changed: boolean }>,
+          { currentPassword: string; newPassword: string }
+        >('/auth/change-password', payload),
+      );
+    },
+  },
+
+  users: {
+    getMe() {
+      return unwrap(browserClient.get<GatewayResponse<UserProfileDto>>('/users/me'));
+    },
+    updateMe(payload: UpdateProfilePayload) {
+      return unwrap(
+        browserClient.patch<GatewayResponse<UserProfileDto>, UpdateProfilePayload>(
+          '/users/me',
+          payload,
+        ),
+      );
+    },
+    updateAvatar(avatarUrl: string) {
+      return unwrap(
+        browserClient.put<GatewayResponse<UserProfileDto>, { avatarUrl: string }>(
+          '/users/me/avatar',
+          { avatarUrl },
+        ),
+      );
+    },
+    removeAvatar() {
+      return unwrap(browserClient.delete<GatewayResponse<UserProfileDto>>('/users/me/avatar'));
+    },
+    listAddresses() {
+      return unwrap(browserClient.get<GatewayResponse<UserAddressDto[]>>('/users/me/addresses'));
+    },
+    addAddress(payload: AddressPayload) {
+      return unwrap(
+        browserClient.post<GatewayResponse<UserAddressDto[]>, AddressPayload>(
+          '/users/me/addresses',
+          payload,
+        ),
+      );
+    },
+    updateAddress(addressId: string, payload: Partial<AddressPayload>) {
+      return unwrap(
+        browserClient.patch<GatewayResponse<UserAddressDto[]>, Partial<AddressPayload>>(
+          `/users/me/addresses/${encodeURIComponent(addressId)}`,
+          payload,
+        ),
+      );
+    },
+    setDefaultAddress(addressId: string, type: 'shipping' | 'billing' | 'both' = 'both') {
+      return unwrap(
+        browserClient.patch<
+          GatewayResponse<UserAddressDto[]>,
+          { type: 'shipping' | 'billing' | 'both' }
+        >(`/users/me/addresses/${encodeURIComponent(addressId)}/default`, { type }),
+      );
+    },
+    deleteAddress(addressId: string) {
+      return unwrap(
+        browserClient.delete<GatewayResponse<UserAddressDto[]>>(
+          `/users/me/addresses/${encodeURIComponent(addressId)}`,
+        ),
+      );
+    },
+    requestDeletion(payload: { confirmText: string; reason?: string }) {
+      return unwrap(
+        browserClient.post<
+          GatewayResponse<{ requested: boolean; deletionRequestedAt: string }>,
+          { confirmText: string; reason?: string }
+        >('/users/me/deletion-request', payload),
+      );
+    },
+  },
+
+  coupons: {
+    list(page = 1, limit = 20) {
+      return unwrap(
+        browserClient.get<GatewayResponse<BackendCouponDto[]>>(
+          `/coupons?page=${page}&limit=${limit}`,
+        ),
+      );
+    },
+    myUsage(page = 1, limit = 20) {
+      return unwrap(
+        browserClient.get<GatewayResponse<CouponRedemptionDto[]>>(
+          `/coupons/my-usage?page=${page}&limit=${limit}`,
+        ),
+      );
     },
   },
 

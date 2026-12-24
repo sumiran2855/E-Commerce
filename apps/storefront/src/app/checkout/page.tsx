@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   AlertCircle,
@@ -20,11 +20,11 @@ import {
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useAuth } from '@nextcommerce/auth-client';
-import { Badge, Button, EmptyState, Input, Label, useToast } from '@nextcommerce/ui';
+import { Badge, Button, EmptyState, Input, Label, Skeleton, useToast } from '@nextcommerce/ui';
 import { cn, formatINR } from '@nextcommerce/utilities';
 import { CouponBox } from '@/components/checkout/coupon-box';
 import { MOCK_PRODUCTS } from '@/data/mock-catalog';
-import type { OrderRecordDto } from '@/lib/api-gateway';
+import { apiGateway, type OrderRecordDto, type UserAddressDto } from '@/lib/api-gateway';
 import { validateAndCalculateCoupon } from '@/lib/coupon-validator';
 import {
   checkoutAddressSchema,
@@ -43,13 +43,71 @@ export default function CheckoutPage() {
   const customerProfile = useMarketplaceStore((s) => s.customerProfile);
   const appliedCouponCode = useMarketplaceStore((s) => s.appliedCouponCode);
 
-  const [selectedAddressId, setSelectedAddressId] = useState<string>(PRESET_ADDRESSES[0]!.id);
+  const [savedAddresses, setSavedAddresses] = useState<UserAddressDto[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [useCustomAddress, setUseCustomAddress] = useState(false);
   const [customAddress, setCustomAddress] = useState<CheckoutAddressFormValues | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<'standard' | 'express'>('standard');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<OrderRecordDto | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedAddresses([]);
+      setSelectedAddressId('');
+      return;
+    }
+
+    let active = true;
+    setAddressesLoading(true);
+    void apiGateway.users
+      .listAddresses()
+      .then((res) => {
+        if (!active) return;
+        const list = res.data ?? [];
+        setSavedAddresses(list);
+        if (list.length > 0) {
+          const preferred = list.find((a) => a.isDefaultShipping || a.isDefault) ?? list[0]!;
+          setSelectedAddressId(preferred._id);
+          setUseCustomAddress(false);
+        } else {
+          setUseCustomAddress(true);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setSavedAddresses([]);
+      })
+      .finally(() => {
+        if (active) setAddressesLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  const addressOptions = useMemo<
+    Array<CheckoutAddressFormValues & { id?: string; label?: string }>
+  >(() => {
+    if (savedAddresses.length > 0) {
+      return savedAddresses.map((addr) => ({
+        id: addr._id,
+        label: addr.label,
+        fullName: addr.fullName,
+        phone: addr.phone,
+        line1: addr.line1,
+        line2: addr.line2,
+        city: addr.city,
+        state: addr.state,
+        pincode: addr.pinCode,
+        landmark: addr.landmark,
+      }));
+    }
+    return PRESET_ADDRESSES;
+  }, [savedAddresses]);
 
   const {
     register,
@@ -104,15 +162,43 @@ export default function CheckoutPage() {
   const activeAddress: CheckoutAddressFormValues =
     useCustomAddress && customAddress
       ? customAddress
-      : (PRESET_ADDRESSES.find((a) => a.id === selectedAddressId) ?? PRESET_ADDRESSES[0]!);
+      : (addressOptions.find((a) => a.id === selectedAddressId) ?? addressOptions[0]!);
 
-  function handleSaveCustomAddress(values: CheckoutAddressFormValues) {
+  async function handleSaveCustomAddress(values: CheckoutAddressFormValues) {
     setCustomAddress(values);
-    setUseCustomAddress(true);
-    notify({
-      title: 'Delivery address saved',
-      description: `${values.fullName}, ${values.city} - ${values.pincode}`,
-    });
+    try {
+      const res = await apiGateway.users.addAddress({
+        label: 'Home',
+        fullName: values.fullName,
+        phone: values.phone,
+        line1: values.line1,
+        line2: values.line2,
+        city: values.city,
+        state: values.state,
+        pinCode: values.pincode,
+        landmark: values.landmark,
+        country: 'India',
+      });
+      const updated = res.data ?? [];
+      setSavedAddresses(updated);
+      const newest = updated[updated.length - 1];
+      if (newest) {
+        setSelectedAddressId(newest._id);
+        setUseCustomAddress(false);
+      } else {
+        setUseCustomAddress(true);
+      }
+      notify({
+        title: 'Address saved to your account',
+        description: `${values.fullName}, ${values.city} - ${values.pincode}`,
+      });
+    } catch {
+      setUseCustomAddress(true);
+      notify({
+        title: 'Delivery address saved for this order',
+        description: `${values.fullName}, ${values.city} - ${values.pincode}`,
+      });
+    }
   }
 
   async function handleProceedToPayment() {
@@ -368,15 +454,21 @@ export default function CheckoutPage() {
                 </button>
               </div>
 
-              {!useCustomAddress ? (
+              {addressesLoading ? (
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {PRESET_ADDRESSES.map((addr) => {
-                    const active = selectedAddressId === addr.id;
+                  <Skeleton className="h-32 rounded-2xl" />
+                  <Skeleton className="h-32 rounded-2xl" />
+                </div>
+              ) : !useCustomAddress ? (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {addressOptions.map((addr) => {
+                    const active = (selectedAddressId || addressOptions[0]?.id) === addr.id;
+                    const savedMatch = savedAddresses.find((s) => s._id === addr.id);
                     return (
                       <button
                         key={addr.id}
                         type="button"
-                        onClick={() => setSelectedAddressId(addr.id)}
+                        onClick={() => setSelectedAddressId(addr.id ?? '')}
                         className={cn(
                           'rounded-2xl border p-4 text-left transition-all',
                           active
@@ -384,8 +476,17 @@ export default function CheckoutPage() {
                             : 'border-slate-200 hover:border-slate-300',
                         )}
                       >
-                        <div className="flex items-center justify-between">
-                          <Badge variant={active ? 'primary' : 'default'}>{addr.label}</Badge>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={active ? 'primary' : 'default'}>
+                              {addr.label || 'Home'}
+                            </Badge>
+                            {savedMatch?.isDefaultShipping ? (
+                              <Badge variant="success" className="text-[10px]">
+                                Default
+                              </Badge>
+                            ) : null}
+                          </div>
                           <span className="text-xs font-semibold text-slate-500">
                             {addr.pincode}
                           </span>
